@@ -1,0 +1,75 @@
+version: "3.9"
+
+services:
+
+  # ── FastAPI application ──────────────────────────────────────────────────
+  app:
+    build:
+      context: .
+      target: runtime
+    container_name: sales_forecast_app
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql+psycopg2://forecast:forecast@db:5432/forecast_db
+      - ENVIRONMENT=production
+      - SECRET_KEY=${SECRET_KEY:-change-me-in-production}
+    volumes:
+      - ./data:/app/data
+      - ./saved_models:/app/saved_models
+      - ./reports:/app/reports
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - forecast_net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # ── PostgreSQL ───────────────────────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    container_name: sales_forecast_db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=forecast
+      - POSTGRES_PASSWORD=forecast
+      - POSTGRES_DB=forecast_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - forecast_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U forecast -d forecast_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Redis (for APScheduler / Celery future use) ──────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: sales_forecast_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    networks:
+      - forecast_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  postgres_data:
+
+networks:
+  forecast_net:
+    driver: bridge

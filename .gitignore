@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtualenvs
+.venv/
+venv/
+env/
+
+# Environment variables
+.env
+*.env
+
+# Data & models (keep sample CSVs, ignore large binary artifacts)
+data/processed/
+saved_models/*.joblib
+data/sales_forecast.db
+
+# Reports & figures
+reports/figures/*.png
+reports/*.csv
+reports/*.json
+
+# Testing
+.coverage
+coverage.xml
+.pytest_cache/
+htmlcov/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# Docker
+*.tar

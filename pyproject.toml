@@ -1,0 +1,80 @@
+[build-system]
+requires = ["setuptools>=70", "wheel"]
+build-backend = "setuptools.backends.legacy:build"
+
+[project]
+name = "ai-sales-forecasting"
+version = "1.0.0"
+description = "End-to-end AI-Based Sales Forecasting System"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+authors = [
+  { name = "Nirmal", email = "nirmalraj07@github.com" },
+]
+keywords = ["machine-learning", "forecasting", "fastapi", "xgboost", "time-series"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+  "python-dotenv>=1.0",
+  "pandas>=2.2",
+  "numpy>=1.26",
+  "scikit-learn>=1.5",
+  "xgboost>=2.1",
+  "joblib>=1.4",
+  "matplotlib>=3.9",
+  "seaborn>=0.13",
+  "plotly>=5.23",
+  "fastapi>=0.112",
+  "uvicorn[standard]>=0.30",
+  "pydantic>=2.8",
+  "pydantic-settings>=2.4",
+  "python-multipart>=0.0.9",
+  "SQLAlchemy>=2.0",
+  "psycopg2-binary>=2.9",
+  "alembic>=1.13",
+  "openpyxl>=3.1",
+  "reportlab>=4.2",
+  "APScheduler>=3.10",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3",
+  "pytest-cov>=5.0",
+  "httpx>=0.27",
+  "ruff>=0.5",
+]
+
+[project.scripts]
+generate-data   = "scripts.generate_sample_data:main"
+run-pipeline    = "scripts.run_pipeline:run"
+
+[tool.pytest.ini_options]
+testpaths       = ["tests"]
+addopts         = "-v --tb=short"
+python_files    = ["test_*.py"]
+python_classes  = ["Test*"]
+python_functions = ["test_*"]
+
+[tool.ruff]
+line-length     = 100
+target-version  = "py312"
+src             = ["src", "scripts", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM"]
+ignore = ["E501", "B008", "B904"]
+
+[tool.coverage.run]
+source          = ["src"]
+omit            = ["src/dashboard/__init__.py", "src/**/__init__.py"]
+
+[tool.coverage.report]
+exclude_lines   = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError"]
+show_missing    = true

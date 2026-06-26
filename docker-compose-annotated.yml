@@ -1,0 +1,122 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# AI-Based Sales Forecasting System — Docker Compose
+#
+# Starts three services:
+#   app    — FastAPI application (built from local Dockerfile)
+#   db     — PostgreSQL 16 database
+#   redis  — Redis 7 cache (for future Celery / queue use)
+#
+# Usage:
+#   docker compose up --build        # First time (builds the image)
+#   docker compose up -d             # Subsequent runs (detached / background)
+#   docker compose down              # Stop and remove containers
+#   docker compose down -v           # Stop + delete database volume (destroys data!)
+#   docker compose logs -f app       # Follow application logs
+#   docker compose exec db psql -U forecast -d forecast_db   # Open DB shell
+# ─────────────────────────────────────────────────────────────────────────────
+
+version: "3.9"
+
+services:
+
+  # ── FastAPI application ────────────────────────────────────────────────────
+  app:
+    build:
+      context: .          # build context = project root
+      target: runtime     # use the 'runtime' stage of the multi-stage Dockerfile
+    container_name: sales_forecast_app
+    restart: unless-stopped   # restart on crash, but not if manually stopped
+
+    ports:
+      - "8000:8000"   # HOST:CONTAINER — access via http://localhost:8000
+
+    environment:
+      # Point at the PostgreSQL container (uses Docker's internal DNS: 'db')
+      - DATABASE_URL=postgresql+psycopg2://forecast:forecast@db:5432/forecast_db
+      - ENVIRONMENT=production
+      # Override SECRET_KEY from your .env file or set here directly
+      - SECRET_KEY=${SECRET_KEY:-change-me-in-production}
+
+    volumes:
+      # Mount local folders into the container so data persists across restarts
+      # and so you can access generated reports on your host machine
+      - ./data:/app/data
+      - ./saved_models:/app/saved_models
+      - ./reports:/app/reports
+
+    depends_on:
+      db:
+        condition: service_healthy   # wait for PostgreSQL to be ready first
+
+    networks:
+      - forecast_net
+
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s   # give 60s for the pipeline to run on first boot
+
+
+  # ── PostgreSQL 16 ─────────────────────────────────────────────────────────
+  db:
+    image: postgres:16-alpine   # 'alpine' = smaller image (~100 MB vs ~400 MB)
+    container_name: sales_forecast_db
+    restart: unless-stopped
+
+    environment:
+      - POSTGRES_USER=forecast
+      - POSTGRES_PASSWORD=forecast      # change this for production!
+      - POSTGRES_DB=forecast_db
+      - POSTGRES_INITDB_ARGS=--encoding=UTF-8
+
+    ports:
+      - "5432:5432"   # exposes PostgreSQL to host (for DB clients like DBeaver)
+
+    volumes:
+      # Named volume — PostgreSQL data persists here across restarts
+      # Run 'docker compose down -v' to delete it (loses all data)
+      - postgres_data:/var/lib/postgresql/data
+
+    networks:
+      - forecast_net
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U forecast -d forecast_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+
+  # ── Redis 7 ───────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: sales_forecast_redis
+    restart: unless-stopped
+    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
+
+    ports:
+      - "6379:6379"
+
+    networks:
+      - forecast_net
+
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+
+# ── Volumes ───────────────────────────────────────────────────────────────────
+volumes:
+  postgres_data:   # Docker manages this volume; data survives 'docker compose down'
+
+
+# ── Networks ──────────────────────────────────────────────────────────────────
+networks:
+  forecast_net:
+    driver: bridge   # standard Docker bridge network — services can reach each
+                     # other by container name (e.g. 'db', 'redis')

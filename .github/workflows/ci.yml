@@ -1,0 +1,239 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# AI-Based Sales Forecasting System — GitHub Actions CI/CD Workflow
+#
+# Runs on:
+#   - Every push to 'main' or 'develop' branches
+#   - Every pull request targeting 'main'
+#
+# Pipeline stages:
+#   [1] lint        → Ruff linter (fast, ~10 seconds)
+#   [2] test        → Full pytest suite (78 tests, ~3 minutes)
+#   [3] docker      → Build + push image to GitHub Container Registry
+#   [4] deploy      → Trigger Render deploy hook (or SSH to EC2)
+#
+# Required GitHub Secrets (Settings → Secrets → Actions):
+#   CODECOV_TOKEN              → from codecov.io (optional, for coverage badges)
+#   RENDER_DEPLOY_HOOK_URL     → from Render dashboard → Deploy Hooks
+#
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: CI / CD Pipeline
+
+on:
+  push:
+    branches:
+      - main        # Production branch
+      - develop     # Development integration branch
+  pull_request:
+    branches:
+      - main        # Run checks on all PRs targeting main
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Shared configuration
+# ─────────────────────────────────────────────────────────────────────────────
+env:
+  PYTHON_VERSION: "3.12"
+  REGISTRY: ghcr.io                              # GitHub Container Registry
+  IMAGE_NAME: ${{ github.repository }}/sales-forecast  # e.g. youruser/repo/sales-forecast
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Job 1: Lint
+# Catches style issues and unused imports before running the slower tests.
+# ─────────────────────────────────────────────────────────────────────────────
+jobs:
+  lint:
+    name: 🔍 Lint (Ruff)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip    # caches pip downloads between workflow runs
+
+      - name: Install Ruff linter
+        run: pip install ruff
+
+      - name: Run Ruff lint check
+        # --output-format=github: formats errors as GitHub annotations
+        # (shows inline in the PR diff view)
+        run: ruff check src/ scripts/ tests/ --output-format=github
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Job 2: Test
+# Runs the full 78-test suite after generating sample data and training models.
+# ─────────────────────────────────────────────────────────────────────────────
+  test:
+    name: 🧪 Test Suite (pytest)
+    runs-on: ubuntu-latest
+    needs: lint    # only runs if lint passes
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install project dependencies
+        run: pip install -r requirements.txt
+
+      - name: Generate synthetic sales dataset
+        # Creates data/raw/sales_data.csv (19k rows, 3 years, 18 products)
+        run: python -m scripts.generate_sample_data
+
+      - name: Run full ML pipeline (train all 5 models)
+        # Trains models and saves to saved_models/ so API tests work
+        run: python -m scripts.run_pipeline
+
+      - name: Run test suite with coverage
+        run: |
+          pytest tests/ \
+            -v \
+            --tb=short \
+            --cov=src \
+            --cov-report=term-missing \
+            --cov-report=xml:coverage.xml \
+            --cov-report=html:htmlcov
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          files: coverage.xml
+          fail_ci_if_error: false   # don't fail the whole workflow if Codecov is down
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+      - name: Upload test artifacts
+        # Saves the HTML coverage report and generated charts as workflow artifacts
+        # (downloadable from the Actions run page for 7 days)
+        uses: actions/upload-artifact@v4
+        if: always()    # upload even if tests fail (helps debugging)
+        with:
+          name: test-artifacts
+          path: |
+            htmlcov/
+            reports/figures/
+            reports/model_comparison.csv
+          retention-days: 7
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Job 3: Docker Build + Push
+# Only runs on pushes to main (not on PRs, to save registry space).
+# Builds the multi-stage Docker image and pushes to GitHub Container Registry.
+# ─────────────────────────────────────────────────────────────────────────────
+  docker:
+    name: 🐳 Docker Build + Push
+    runs-on: ubuntu-latest
+    needs: test    # only runs if all tests pass
+
+    # Only build Docker image on pushes to main branch, not on PRs
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    permissions:
+      contents: read
+      packages: write    # needed to push to ghcr.io
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}         # your GitHub username
+          password: ${{ secrets.GITHUB_TOKEN }} # auto-provided by GitHub Actions
+
+      - name: Extract image metadata (tags and labels)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            # Tag with branch name: ghcr.io/user/repo/sales-forecast:main
+            type=ref,event=branch
+            # Tag with short commit SHA: ghcr.io/user/repo/sales-forecast:sha-a1b2c3d
+            type=sha,prefix=sha-
+            # Tag as 'latest' only on the default branch (main)
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Set up Docker Buildx
+        # Buildx enables advanced features like multi-platform builds and
+        # better layer caching
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .          # build context = project root (where Dockerfile is)
+          push: true          # push to registry (false = build only, don't push)
+          target: runtime     # use the 'runtime' stage (not the 'builder' stage)
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # GitHub Actions cache: speeds up subsequent builds significantly
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Job 4: Deploy to Render
+# Triggers a Render deploy hook URL which starts a new deployment.
+# Only runs after the Docker image is built and pushed.
+# ─────────────────────────────────────────────────────────────────────────────
+  deploy-render:
+    name: 🚀 Deploy to Render
+    runs-on: ubuntu-latest
+    needs: docker
+
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    steps:
+      - name: Trigger Render deploy hook
+        run: |
+          if [ -n "${{ secrets.RENDER_DEPLOY_HOOK_URL }}" ]; then
+            echo "Triggering Render deploy..."
+            curl -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
+            echo "Deploy triggered ✅"
+          else
+            echo "⚠️  RENDER_DEPLOY_HOOK_URL secret not set — skipping Render deploy"
+            echo "    Add it at: Settings → Secrets → Actions → New repository secret"
+          fi
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Optional Job 5: Deploy to EC2 (uncomment to enable)
+# Connects to your EC2 instance via SSH and runs the deploy script.
+#
+# Required secrets:
+#   EC2_HOST     → your EC2 public IP address
+#   EC2_SSH_KEY  → contents of your .pem file (the full private key text)
+# ─────────────────────────────────────────────────────────────────────────────
+# deploy-ec2:
+#   name: 🖥️ Deploy to AWS EC2
+#   runs-on: ubuntu-latest
+#   needs: docker
+#   if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+#
+#   steps:
+#     - name: Deploy via SSH
+#       uses: appleboy/ssh-action@v1
+#       with:
+#         host: ${{ secrets.EC2_HOST }}
+#         username: ubuntu
+#         key: ${{ secrets.EC2_SSH_KEY }}
+#         script: |
+#           cd /home/ubuntu/ai-sales-forecasting
+#           git pull origin main
+#           docker compose up --build -d --no-deps app
+#           docker compose logs app --tail 20

@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sales Forecasting Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.3/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg-0:#1a1b26;
+    --bg-1:#16161e;
+    --panel:#24283bcc;
+    --panel-solid:#24283b;
+    --border:#3b4261;
+    --fg:#c0caf5;
+    --fg-dim:#9aa5ce;
+    --blue:#7aa2f7;
+    --purple:#bb9af7;
+    --green:#9ece6a;
+    --orange:#e0af68;
+    --red:#f7768e;
+    --cyan:#2ac3de;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:'Segoe UI', system-ui, -apple-system, sans-serif;
+    background:
+      radial-gradient(circle at 15% 10%, #2a2f4a55 0%, transparent 45%),
+      radial-gradient(circle at 85% 0%, #3b2f5a55 0%, transparent 40%),
+      var(--bg-0);
+    color:var(--fg);
+    min-height:100vh;
+    padding:28px clamp(16px, 4vw, 48px) 60px;
+  }
+  header{
+    display:flex; align-items:center; justify-content:space-between;
+    margin-bottom:28px; flex-wrap:wrap; gap:14px;
+  }
+  .brand{ display:flex; align-items:center; gap:12px; }
+  .brand .dot{
+    width:12px;height:12px;border-radius:50%;
+    background:var(--blue); box-shadow:0 0 14px 3px var(--blue);
+  }
+  .brand h1{ font-size:1.35rem; margin:0; font-weight:700; letter-spacing:.3px;}
+  .brand small{ color:var(--fg-dim); font-weight:400; }
+  .pill{
+    font-size:.72rem; padding:5px 12px; border-radius:999px;
+    border:1px solid var(--border); color:var(--fg-dim); background:#ffffff08;
+  }
+  .grid{
+    display:grid; gap:18px;
+    grid-template-columns:repeat(auto-fit, minmax(220px,1fr));
+    margin-bottom:22px;
+  }
+  .card{
+    background:var(--panel);
+    backdrop-filter:blur(14px);
+    border:1px solid var(--border);
+    border-radius:16px;
+    padding:20px 22px;
+    box-shadow:0 8px 30px -12px #00000080;
+  }
+  .kpi .label{ color:var(--fg-dim); font-size:.78rem; text-transform:uppercase; letter-spacing:.06em;}
+  .kpi .value{ font-size:1.65rem; font-weight:700; margin-top:6px; }
+  .kpi .sub{ font-size:.78rem; color:var(--fg-dim); margin-top:4px; }
+  .accent-blue{color:var(--blue)} .accent-green{color:var(--green)}
+  .accent-purple{color:var(--purple)} .accent-orange{color:var(--orange)}
+
+  .panels{
+    display:grid; gap:18px;
+    grid-template-columns:2fr 1fr;
+  }
+  @media (max-width:900px){ .panels{ grid-template-columns:1fr; } }
+
+  .panel-title{
+    font-size:.95rem; font-weight:600; margin:0 0 14px;
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  .panel-title .tag{
+    font-size:.68rem; color:var(--fg-dim); font-weight:400;
+    border:1px solid var(--border); padding:2px 9px; border-radius:999px;
+  }
+  canvas{ max-height:320px; }
+
+  table{ width:100%; border-collapse:collapse; font-size:.85rem; }
+  th{ text-align:left; color:var(--fg-dim); font-weight:600; padding:6px 8px; border-bottom:1px solid var(--border); font-size:.72rem; text-transform:uppercase; letter-spacing:.04em;}
+  td{ padding:8px; border-bottom:1px solid #ffffff0d; }
+  tr:hover td{ background:#ffffff06; }
+  .badge{
+    font-size:.68rem; padding:2px 8px; border-radius:999px; font-weight:600;
+  }
+  .badge.best{ background:#9ece6a22; color:var(--green); border:1px solid #9ece6a55; }
+
+  .bar-row{ display:flex; align-items:center; gap:10px; margin:9px 0; }
+  .bar-row .name{ width:140px; font-size:.78rem; color:var(--fg-dim); flex-shrink:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bar-track{ flex:1; height:9px; background:#ffffff0d; border-radius:999px; overflow:hidden; }
+  .bar-fill{ height:100%; border-radius:999px; background:linear-gradient(90deg,var(--blue),var(--purple)); }
+  .bar-val{ width:70px; text-align:right; font-size:.78rem; color:var(--fg-dim); flex-shrink:0;}
+
+  .insight{
+    border-left:3px solid var(--blue);
+    background:#ffffff06; border-radius:0 10px 10px 0;
+    padding:10px 14px; margin-bottom:10px; font-size:.83rem; color:var(--fg-dim);
+  }
+  .insight b{ color:var(--fg); }
+
+  .loading, .error{ color:var(--fg-dim); font-size:.85rem; padding:20px; text-align:center; }
+  .error{ color:var(--red); }
+
+  footer{ text-align:center; color:var(--fg-dim); font-size:.75rem; margin-top:40px; }
+  footer a{ color:var(--blue); text-decoration:none; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="dot"></div>
+    <div>
+      <h1>Sales Forecasting <small>· AI Operations Dashboard</small></h1>
+    </div>
+  </div>
+  <div class="pill" id="dateRangePill">Loading data range…</div>
+</header>
+
+<div class="grid" id="kpiGrid">
+  <div class="card kpi"><div class="label">Total Revenue</div><div class="value accent-blue" id="kpiRevenue">—</div><div class="sub" id="kpiRevenueSub">all-time</div></div>
+  <div class="card kpi"><div class="label">Units Sold</div><div class="value accent-green" id="kpiUnits">—</div><div class="sub">across all products</div></div>
+  <div class="card kpi"><div class="label">Avg Daily Revenue</div><div class="value accent-purple" id="kpiAvgDaily">—</div><div class="sub">company-wide</div></div>
+  <div class="card kpi"><div class="label">Best Model</div><div class="value accent-orange" id="kpiBestModel">—</div><div class="sub" id="kpiBestModelSub">accuracy</div></div>
+</div>
+
+<div class="panels">
+  <div class="card">
+    <div class="panel-title">Sales Trend & 30-Day Forecast <span class="tag">revenue, $</span></div>
+    <canvas id="trendChart"></canvas>
+  </div>
+  <div class="card">
+    <div class="panel-title">Model Performance <span class="tag">lower RMSE = better</span></div>
+    <table id="modelTable"><thead><tr><th>Model</th><th>RMSE</th><th>R²</th><th></th></tr></thead><tbody></tbody></table>
+  </div>
+</div>
+
+<div class="panels" style="margin-top:18px;">
+  <div class="card">
+    <div class="panel-title">Top Products by Revenue <span class="tag">top 8</span></div>
+    <div id="topProducts"></div>
+  </div>
+  <div class="card">
+    <div class="panel-title">Business Insights <span class="tag">auto-generated</span></div>
+    <div id="insightsList"></div>
+  </div>
+</div>
+
+<footer>
+  AI-Based Sales Forecasting System &middot; built with FastAPI + scikit-learn + XGBoost &middot;
+  <a href="/docs" target="_blank">API docs</a>
+</footer>
+
+<script>
+const API = "/api";
+const fmtMoney = n => "$" + Number(n).toLocaleString(undefined, {maximumFractionDigits:0});
+const fmtNum = n => Number(n).toLocaleString();
+
+async function getJSON(url, opts){
+  const res = await fetch(url, opts);
+  if(!res.ok){ throw new Error((await res.json()).detail || res.statusText); }
+  return res.json();
+}
+
+async function loadDashboard(){
+  try{
+    const summary = await getJSON(`${API}/dataset-summary`);
+    document.getElementById('dateRangePill').textContent =
+      `${summary.date_range.start} → ${summary.date_range.end}`;
+    document.getElementById('kpiRevenue').textContent = fmtMoney(summary.total_revenue);
+    document.getElementById('kpiUnits').textContent = fmtNum(summary.total_units_sold);
+    document.getElementById('kpiAvgDaily').textContent = fmtMoney(summary.avg_daily_revenue);
+  }catch(e){
+    document.getElementById('dateRangePill').textContent = "No dataset loaded";
+  }
+
+  // Trend chart (historical)
+  let trendLabels = [], trendData = [];
+  try{
+    const trend = await getJSON(`${API}/trends?freq=W`);
+    trendLabels = trend.map(p => p.sales_date);
+    trendData = trend.map(p => p.revenue);
+  }catch(e){ console.warn("trends unavailable", e); }
+
+  // Forecast (optional — only present if a model has been trained)
+  let forecastLabels = [], forecastData = [];
+  try{
+    const forecast = await getJSON(`${API}/forecast?horizon_days=30&granularity=weekly`);
+    forecastLabels = forecast.forecast.map(p => p.forecast_date);
+    forecastData = forecast.forecast.map(p => p.predicted_sales);
+  }catch(e){ console.warn("no forecast yet — train a model first", e); }
+
+  renderTrendChart(trendLabels, trendData, forecastLabels, forecastData);
+
+  // Model performance
+  try{
+    const perf = await getJSON(`${API}/model-performance`);
+    renderModelTable(perf);
+    const best = perf.find(p => p.is_best_model) || perf[0];
+    if(best){
+      document.getElementById('kpiBestModel').textContent = best.model_name;
+      document.getElementById('kpiBestModelSub').textContent = `R² ${best.r2_score.toFixed(3)} · RMSE ${fmtMoney(best.rmse)}`;
+    }
+  }catch(e){
+    document.getElementById('modelTable').querySelector('tbody').innerHTML =
+      '<tr><td colspan="4" class="loading">No models trained yet — POST /api/train-model</td></tr>';
+  }
+
+  // Top products
+  try{
+    const products = await getJSON(`${API}/top-products?top_n=8`);
+    renderTopProducts(products);
+  }catch(e){
+    document.getElementById('topProducts').innerHTML = '<div class="error">Could not load product data.</div>';
+  }
+
+  // Business insights
+  try{
+    const insights = await getJSON(`${API}/business-insights`);
+    renderInsights(insights);
+  }catch(e){
+    document.getElementById('insightsList').innerHTML = '<div class="error">Could not load insights.</div>';
+  }
+}
+
+function renderTrendChart(histLabels, histData, fcLabels, fcData){
+  const labels = [...histLabels, ...fcLabels];
+  const historical = [...histData, ...Array(fcLabels.length).fill(null)];
+  const forecast = [...Array(Math.max(histLabels.length - 1,0)).fill(null), ...(histLabels.length? [histData[histData.length-1]] : []), ...fcData];
+
+  new Chart(document.getElementById('trendChart'), {
+    type:'line',
+    data:{
+      labels,
+      datasets:[
+        { label:'Historical Revenue', data:historical, borderColor:'#7aa2f7', backgroundColor:'#7aa2f733', fill:true, tension:.3, pointRadius:0, borderWidth:2 },
+        { label:'Forecast', data:forecast, borderColor:'#f7768e', borderDash:[6,4], fill:false, tension:.3, pointRadius:0, borderWidth:2 },
+      ]
+    },
+    options:{
+      responsive:true,
+      plugins:{ legend:{ labels:{ color:'#c0caf5' } } },
+      scales:{
+        x:{ ticks:{ color:'#9aa5ce', maxTicksLimit:10 }, grid:{ color:'#ffffff0d' } },
+        y:{ ticks:{ color:'#9aa5ce' }, grid:{ color:'#ffffff0d' } },
+      }
+    }
+  });
+}
+
+function renderModelTable(perf){
+  const tbody = document.querySelector('#modelTable tbody');
+  tbody.innerHTML = perf.map(m => `
+    <tr>
+      <td>${m.model_name}</td>
+      <td>${fmtMoney(m.rmse)}</td>
+      <td>${m.r2_score.toFixed(3)}</td>
+      <td>${m.is_best_model ? '<span class="badge best">BEST</span>' : ''}</td>
+    </tr>
+  `).join('');
+}
+
+function renderTopProducts(products){
+  const max = Math.max(...products.map(p => p.total_revenue));
+  document.getElementById('topProducts').innerHTML = products.map(p => `
+    <div class="bar-row">
+      <div class="name" title="${p.product_name}">${p.product_name}</div>
+      <div class="bar-track"><div class="bar-fill" style="width:${(p.total_revenue/max*100).toFixed(1)}%"></div></div>
+      <div class="bar-val">${fmtMoney(p.total_revenue)}</div>
+    </div>
+  `).join('');
+}
+
+function renderInsights(insights){
+  const items = [];
+  if(insights.demand_trends && insights.demand_trends.direction){
+    items.push(`Demand is <b>${insights.demand_trends.direction}</b> — last 4 weeks averaged ${fmtMoney(insights.demand_trends.last_4_week_avg_revenue)}/week (${insights.demand_trends.change_pct}% vs prior period).`);
+  }
+  if(insights.seasonal_demand_insights && insights.seasonal_demand_insights.note){
+    items.push(insights.seasonal_demand_insights.note);
+  }
+  (insights.growth_opportunities || []).slice(0,2).forEach(g => items.push(g.recommendation));
+  (insights.risk_analysis || []).filter(r => r.type !== 'none_detected').forEach(r => items.push(`<b>Risk:</b> ${r.detail}`));
+  if(insights.revenue_forecast_summary && insights.revenue_forecast_summary.total_predicted_revenue){
+    items.push(`Next ${insights.revenue_forecast_summary.horizon_days} days are forecast to bring in <b>${fmtMoney(insights.revenue_forecast_summary.total_predicted_revenue)}</b> in revenue.`);
+  }
+  document.getElementById('insightsList').innerHTML = items.length
+    ? items.map(i => `<div class="insight">${i}</div>`).join('')
+    : '<div class="loading">No insights available yet.</div>';
+}
+
+loadDashboard();
+</script>
+</body>
+</html>

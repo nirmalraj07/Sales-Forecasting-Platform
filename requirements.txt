@@ -1,0 +1,40 @@
+# ── Core ──────────────────────────────────────────────
+python-dotenv==1.0.1
+
+# ── Data processing ──────────────────────────────────
+pandas
+numpy
+
+# ── Machine learning ──────────────────────────────────
+scikit-learn
+xgboost
+joblib
+
+# ── Visualization ─────────────────────────────────────
+matplotlib
+seaborn
+plotly
+
+# ── Backend API ────────────────────────────────────────
+fastapi
+uvicorn[standard]
+pydantic
+pydantic-settings
+python-multipart
+
+# ── Database ───────────────────────────────────────────
+SQLAlchemy
+psycopg2-binary
+alembic
+
+# ── Reports / export ───────────────────────────────────
+openpyxl
+reportlab
+
+# ── Testing ────────────────────────────────────────────
+pytest
+pytest-cov
+httpx
+
+# ── Scheduling (automated retraining) ──────────────────
+APScheduler

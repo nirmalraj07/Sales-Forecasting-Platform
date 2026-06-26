@@ -1,0 +1,364 @@
+{
+  "info": {
+    "name": "AI-Based Sales Forecasting System",
+    "description": "Complete API collection for the Sales Forecasting System.\n\nSet `baseUrl` in the collection variables to match your deployment:\n- Local:      http://localhost:8000\n- Render:     https://your-app.onrender.com\n- Railway:    https://your-app.railway.app",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_postman_id": "sales-forecast-collection-v1"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8000", "type": "string" }
+  ],
+  "item": [
+
+    {
+      "name": "System",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health",
+            "description": "Returns 200 OK with app name and environment when the server is healthy."
+          },
+          "response": []
+        }
+      ]
+    },
+
+    {
+      "name": "Data",
+      "item": [
+        {
+          "name": "Upload Sales CSV",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/upload-data",
+            "description": "Upload a CSV file. The system validates, cleans, and stores it as the active dataset.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "data/raw/sales_data.csv",
+                  "description": "CSV with columns: product_id, product_name, category, sales_date, quantity_sold, unit_price, revenue"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Dataset Summary",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/dataset-summary",
+            "description": "Returns row count, date range, total revenue, product/category counts, and average daily revenue."
+          },
+          "response": []
+        }
+      ]
+    },
+
+    {
+      "name": "Forecasting",
+      "item": [
+        {
+          "name": "Train All Models — Company Wide",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/train-model",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scope\": \"company\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Trains and tunes all 5 models (LinearRegression, DecisionTree, RandomForest, GradientBoosting, XGBoost) on the company-wide daily series using time-series cross-validation."
+          },
+          "response": []
+        },
+        {
+          "name": "Train Specific Models — Category",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/train-model",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scope\": \"category\",\n  \"scope_value\": \"Electronics\",\n  \"models\": [\"RandomForest\", \"XGBoost\"]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Train only RandomForest and XGBoost on the Electronics category series."
+          },
+          "response": []
+        },
+        {
+          "name": "Train — Single Product",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/train-model",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scope\": \"product\",\n  \"scope_value\": \"ELEC-001\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Train on the daily revenue series for product ELEC-001 (Wireless Earbuds Pro)."
+          },
+          "response": []
+        },
+        {
+          "name": "Model Performance",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/model-performance?scope=company",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "model-performance"],
+              "query": [
+                { "key": "scope", "value": "company" },
+                { "key": "scope_value", "value": "", "disabled": true }
+              ]
+            },
+            "description": "Returns MAE, MSE, RMSE, MAPE, R² for each trained model, with the best model flagged."
+          },
+          "response": []
+        },
+        {
+          "name": "Predict Sales — Daily 30-Day",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/predict-sales",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scope\": \"company\",\n  \"horizon_days\": 30,\n  \"granularity\": \"daily\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Generate a 30-day daily revenue forecast for the whole company using the best-performing model."
+          },
+          "response": []
+        },
+        {
+          "name": "Predict Sales — Weekly 90-Day",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/predict-sales",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scope\": \"company\",\n  \"horizon_days\": 90,\n  \"granularity\": \"weekly\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Generate a 90-day forecast aggregated into weekly buckets."
+          },
+          "response": []
+        },
+        {
+          "name": "Predict Sales — Monthly",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/predict-sales",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scope\": \"company\",\n  \"horizon_days\": 180,\n  \"granularity\": \"monthly\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "6-month forecast aggregated into monthly buckets."
+          },
+          "response": []
+        },
+        {
+          "name": "Predict Sales — Quarterly",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/predict-sales",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scope\": \"company\",\n  \"horizon_days\": 365,\n  \"granularity\": \"quarterly\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Full-year forecast aggregated into quarterly buckets."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Forecast (Quick)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/forecast?horizon_days=30&granularity=weekly",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "forecast"],
+              "query": [
+                { "key": "horizon_days", "value": "30" },
+                { "key": "granularity", "value": "weekly" }
+              ]
+            },
+            "description": "GET version of predict-sales using the current best company-wide model."
+          },
+          "response": []
+        }
+      ]
+    },
+
+    {
+      "name": "Analytics",
+      "item": [
+        {
+          "name": "Sales Trends — Daily",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/trends?freq=D",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "trends"],
+              "query": [{ "key": "freq", "value": "D" }]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Sales Trends — Weekly by Category",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/trends?freq=W&category=Electronics",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "trends"],
+              "query": [
+                { "key": "freq", "value": "W" },
+                { "key": "category", "value": "Electronics" }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Top Products",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/top-products?top_n=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "top-products"],
+              "query": [{ "key": "top_n", "value": "10" }]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Business Insights",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/business-insights?horizon_days=30",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "business-insights"],
+              "query": [{ "key": "horizon_days", "value": "30" }]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+
+    {
+      "name": "Anomaly Detection",
+      "item": [
+        {
+          "name": "Detect Anomalies — Summary",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/anomalies?summary_only=true",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "anomalies"],
+              "query": [{ "key": "summary_only", "value": "true" }]
+            },
+            "description": "Returns a compact anomaly summary: total days, count, rate, top-5 anomalous dates."
+          },
+          "response": []
+        },
+        {
+          "name": "Detect Anomalies — Full Detail",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/anomalies?contamination=0.05&summary_only=false",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "anomalies"],
+              "query": [
+                { "key": "contamination", "value": "0.05" },
+                { "key": "summary_only", "value": "false" }
+              ]
+            },
+            "description": "Returns per-day anomaly scores, labels, and z-scores for all flagged days."
+          },
+          "response": []
+        }
+      ]
+    },
+
+    {
+      "name": "Export",
+      "item": [
+        {
+          "name": "Download Excel Report",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/export/excel?horizon_days=30",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "export", "excel"],
+              "query": [{ "key": "horizon_days", "value": "30" }]
+            },
+            "description": "Downloads a dark-themed Excel workbook with 6 sheets: summary, forecast, model comparison, top products, insights, anomalies."
+          },
+          "response": []
+        },
+        {
+          "name": "Download PDF Report",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/export/pdf?horizon_days=30",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "export", "pdf"],
+              "query": [{ "key": "horizon_days", "value": "30" }]
+            },
+            "description": "Downloads a PDF executive summary with KPIs, model comparison table, 10-day forecast, and embedded chart images."
+          },
+          "response": []
+        }
+      ]
+    },
+
+    {
+      "name": "Scheduler",
+      "item": [
+        {
+          "name": "Scheduler Status",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/scheduler-status",
+            "description": "Returns current APScheduler state — running flag and next scheduled run times for each job."
+          },
+          "response": []
+        },
+        {
+          "name": "Trigger Immediate Retrain",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/scheduler/retrain-now",
+            "description": "Submits a model retraining job to the background task queue immediately, without waiting for the weekly Sunday cron."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
